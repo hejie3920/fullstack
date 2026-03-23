@@ -1,0 +1,64 @@
+# ============================
+# Prometheus 告警规则
+# ============================
+# 当指标超过阈值时触发告警
+#
+# 学习要点：
+# 1. for: 持续时间，避免短暂波动触发误报
+# 2. severity: 告警级别，配合 AlertManager 做分级通知
+# 3. PromQL: Prometheus 查询语言，用于定义告警条件
+
+groups:
+    - name: enterprise-todo-alerts
+      rules:
+          # --- 高错误率告警 ---
+          # 5xx 错误率超过 5% 持续 5 分钟
+          - alert: HighErrorRate
+            expr: |
+                (
+                  sum(rate(http_requests_total{status=~"5.."}[5m]))
+                  /
+                  sum(rate(http_requests_total[5m]))
+                ) > 0.05
+            for: 5m
+            labels:
+                severity: critical
+            annotations:
+                summary: "API 错误率过高"
+                description: "5xx 错误率超过 5%，当前值: {{ $value | humanizePercentage }}"
+
+          # --- 高延迟告警 ---
+          # P95 延迟超过 500ms 持续 5 分钟
+          - alert: HighLatency
+            expr: |
+                histogram_quantile(0.95,
+                  sum(rate(http_request_duration_seconds_bucket[5m])) by (le)
+                ) > 0.5
+            for: 5m
+            labels:
+                severity: warning
+            annotations:
+                summary: "API 响应延迟过高"
+                description: "P95 延迟超过 500ms，当前值: {{ $value | humanizeDuration }}"
+
+          # --- 服务不可用告警 ---
+          # 采集目标 down 超过 1 分钟
+          - alert: ServiceDown
+            expr: up{job="enterprise-todo-api"} == 0
+            for: 1m
+            labels:
+                severity: critical
+            annotations:
+                summary: "API 服务不可用"
+                description: "Prometheus 无法采集 API 服务的指标，服务可能已宕机"
+
+          # --- 高 CPU 使用率 ---
+          - alert: HighCPUUsage
+            expr: |
+                process_cpu_seconds_total > 0.8
+            for: 10m
+            labels:
+                severity: warning
+            annotations:
+                summary: "CPU 使用率过高"
+                description: "API 进程 CPU 使用率持续超过 80%"

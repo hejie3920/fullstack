@@ -1,0 +1,158 @@
+# ============================
+# CD 持续部署流水线
+# ============================
+# 主分支推送时：构建镜像并推送到 GHCR，然后部署到 staging
+# 版本标签时：部署到生产环境（需要手动审批）
+#
+# 学习要点：
+# 1. GHCR (GitHub Container Registry) 是 GitHub 提供的容器镜像仓库
+# 2. 镜像标签策略：main → latest, tag v1.0.0 → 1.0.0
+# 3. 环境保护规则（Environments）可以设置手动审批
+# 4. Helm upgrade 实现滚动更新，自动零停机部署
+
+name: CD
+
+on:
+    push:
+        branches: [main]
+        tags: ["v*.*.*"] # 匹配版本标签：v0.1.0, v1.2.3
+
+# 需要写入 packages 权限来推送镜像
+permissions:
+    contents: read
+    packages: write
+
+env:
+    REGISTRY: ghcr.io
+    API_IMAGE: ghcr.io/${{ github.repository }}/api
+    WEB_IMAGE: ghcr.io/${{ github.repository }}/web
+
+jobs:
+    # ============================
+    # 构建并推送 Docker 镜像
+    # ============================
+    build-and-push:
+        name: 构建镜像 - ${{ matrix.service }}
+        runs-on: ubuntu-latest
+        strategy:
+            matrix:
+                include:
+                    - service: api
+                      dockerfile: apps/api/Dockerfile
+                    - service: web
+                      dockerfile: apps/web/Dockerfile
+        steps:
+            - name: 检出代码
+              uses: actions/checkout@v4
+
+            - name: 设置 Docker Buildx
+              uses: docker/setup-buildx-action@v3
+
+            - name: 登录 GHCR
+              uses: docker/login-action@v3
+              with:
+                  registry: ${{ env.REGISTRY }}
+                  username: ${{ github.actor }}
+                  password: ${{ secrets.GITHUB_TOKEN }}
+
+            # 自动生成镜像标签
+            # main 分支 → latest + sha-xxx
+            # tag v1.0.0 → 1.0.0 + latest
+            - name: 提取镜像标签
+              id: meta
+              uses: docker/metadata-action@v5
+              with:
+                  images: ${{ env.REGISTRY }}/${{ github.repository }}/${{ matrix.service }}
+                  tags: |
+                      type=ref,event=branch
+                      type=sha,prefix=
+                      type=semver,pattern={{version}}
+                      type=semver,pattern={{major}}.{{minor}}
+                      type=raw,value=latest,enable={{is_default_branch}}
+
+            - name: 构建并推送镜像
+              uses: docker/build-push-action@v5
+              with:
+                  context: .
+                  file: ${{ matrix.dockerfile }}
+                  push: true
+                  tags: ${{ steps.meta.outputs.tags }}
+                  labels: ${{ steps.meta.outputs.labels }}
+                  cache-from: type=gha
+                  cache-to: type=gha,mode=max
+
+    # ============================
+    # 部署到 Staging 环境
+    # ============================
+    deploy-staging:
+        name: 部署到 Staging
+        runs-on: ubuntu-latest
+        needs: build-and-push
+        # 只在 main 分支推送时触发（不在 tag 时）
+        if: github.ref == 'refs/heads/main'
+        environment:
+            name: staging
+            url: https://staging.todo.example.com
+        steps:
+            - name: 检出代码
+              uses: actions/checkout@v4
+
+            # 配置 kubectl（需要在 GitHub Secrets 中配置 KUBE_CONFIG_STAGING）
+            - name: 配置 kubectl
+              uses: azure/k8s-set-context@v4
+              with:
+                  kubeconfig: ${{ secrets.KUBE_CONFIG_STAGING }}
+
+            # 使用 Helm 升级部署
+            - name: Helm 部署到 Staging
+              run: |
+                  helm upgrade --install enterprise-todo \
+                    ./infra/helm/enterprise-todo \
+                    -f ./infra/helm/enterprise-todo/values-dev.yaml \
+                    --set api.image.tag=${{ github.sha }} \
+                    --set web.image.tag=${{ github.sha }} \
+                    --namespace enterprise-todo \
+                    --create-namespace \
+                    --wait \
+                    --timeout 5m
+
+    # ============================
+    # 部署到 Production 环境
+    # ============================
+    deploy-production:
+        name: 部署到 Production
+        runs-on: ubuntu-latest
+        needs: build-and-push
+        # 只在版本标签推送时触发
+        if: startsWith(github.ref, 'refs/tags/v')
+        environment:
+            name: production
+            url: https://todo.example.com
+        steps:
+            - name: 检出代码
+              uses: actions/checkout@v4
+
+            - name: 配置 kubectl
+              uses: azure/k8s-set-context@v4
+              with:
+                  kubeconfig: ${{ secrets.KUBE_CONFIG_PRODUCTION }}
+
+            # 从 tag 中提取版本号
+            - name: 提取版本号
+              id: version
+              run: echo "VERSION=${GITHUB_REF#refs/tags/v}" >> $GITHUB_OUTPUT
+
+            # 使用 Helm 升级部署
+            - name: Helm 部署到 Production
+              run: |
+                  helm upgrade --install enterprise-todo \
+                    ./infra/helm/enterprise-todo \
+                    -f ./infra/helm/enterprise-todo/values-prod.yaml \
+                    --set api.image.tag=${{ steps.version.outputs.VERSION }} \
+                    --set web.image.tag=${{ steps.version.outputs.VERSION }} \
+                    --set secrets.jwtSecret=${{ secrets.JWT_SECRET }} \
+                    --set secrets.databasePassword=${{ secrets.DATABASE_PASSWORD }} \
+                    --set secrets.redisPassword=${{ secrets.REDIS_PASSWORD }} \
+                    --namespace enterprise-todo \
+                    --wait \
+                    --timeout 10m

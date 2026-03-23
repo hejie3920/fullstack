@@ -1,0 +1,75 @@
+# ============================
+# 生产环境覆盖值
+# ============================
+# 使用方式: helm install enterprise-todo ./infra/helm/enterprise-todo -f values-prod.yaml
+# ⚠️ 所有密钥必须替换为真实的生产值！
+
+api:
+    replicaCount: 3
+    image:
+        tag: "0.1.0" # 生产环境使用固定版本标签
+        pullPolicy: IfNotPresent
+    resources:
+        requests:
+            cpu: 200m
+            memory: 256Mi
+        limits:
+            cpu: "1"
+            memory: "1Gi"
+    autoscaling:
+        enabled: true
+        minReplicas: 3
+        maxReplicas: 20
+        targetCPUUtilization: 60 # 生产环境更保守的阈值
+        targetMemoryUtilization: 70
+    env:
+        DEBUG: "false"
+        LOG_LEVEL: "WARNING"
+        RATE_LIMIT_PER_MINUTE: "200"
+
+web:
+    replicaCount: 3
+    image:
+        tag: "0.1.0"
+        pullPolicy: IfNotPresent
+    resources:
+        requests:
+            cpu: 100m
+            memory: 128Mi
+        limits:
+            cpu: 500m
+            memory: 512Mi
+
+postgres:
+    enabled: false # 生产环境用云托管数据库（RDS/Cloud SQL）
+
+redis:
+    enabled: false # 生产环境用云托管 Redis（ElastiCache）
+
+ingress:
+    enabled: true
+    annotations:
+        nginx.ingress.kubernetes.io/proxy-body-size: "10m"
+        cert-manager.io/cluster-issuer: "letsencrypt-prod"
+    hosts:
+        - paths:
+              - path: /api
+                pathType: Prefix
+                service: api
+              - path: /
+                pathType: Prefix
+                service: web
+    tls:
+        - secretName: todo-tls
+          hosts:
+              - todo.example.com
+
+# ⚠️ 生产环境必须替换以下所有密钥！
+# 建议通过 CI/CD 的 --set 注入，而非写在文件中
+secrets:
+    jwtSecret: "REPLACE_WITH_64_CHAR_RANDOM_STRING"
+    databasePassword: "REPLACE_WITH_STRONG_DB_PASSWORD"
+    redisPassword: "REPLACE_WITH_STRONG_REDIS_PASSWORD"
+
+cors:
+    origins: "https://todo.example.com"

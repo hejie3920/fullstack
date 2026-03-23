@@ -1,0 +1,27 @@
+{
+    "name": "enterprise-todo",
+    "version": "0.1.0",
+    "description": "企业级全栈 TodoList 学习项目 - Monorepo",
+    "private": true,
+    "packageManager": "pnpm@9.15.0",
+    "engines": {
+        "node": ">=20.0.0",
+        "pnpm": ">=9.0.0"
+    },
+    "scripts": {
+        "dev": "concurrently --names web,api --prefix-colors blue,green \"pnpm --filter @enterprise-todo/web dev\" \"cd apps/api && uv run uvicorn app.main:app --reload --host 0.0.0.0 --port 8000\"",
+        "dev:web": "pnpm --filter @enterprise-todo/web dev",
+        "dev:api": "cd apps/api && uv run uvicorn app.main:app --reload --host 0.0.0.0 --port 8000",
+        "build": "pnpm --filter @enterprise-todo/web build",
+        "build:shared": "pnpm --filter @enterprise-todo/shared build",
+        "lint": "concurrently --names web,api \"pnpm --filter @enterprise-todo/web lint\" \"cd apps/api && uv run ruff check .\"",
+        "lint:fix": "concurrently --names web,api \"pnpm --filter @enterprise-todo/web lint --fix\" \"cd apps/api && uv run ruff check . --fix\"",
+        "test": "concurrently --names web,api \"pnpm --filter @enterprise-todo/web test\" \"cd apps/api && uv run pytest\"",
+        "test:api": "cd apps/api && uv run pytest",
+        "test:web": "pnpm --filter @enterprise-todo/web test",
+        "format": "concurrently --names web,api \"pnpm --filter @enterprise-todo/web format\" \"cd apps/api && uv run ruff format .\""
+    },
+    "devDependencies": {
+        "concurrently": "^9.1.0"
+    }
+}

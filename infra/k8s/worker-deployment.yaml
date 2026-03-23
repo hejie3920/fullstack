@@ -1,0 +1,59 @@
+# ============================================
+# arq Worker 部署
+# ============================================
+#
+# 学习要点：
+# 1. Worker 使用和 API 相同的镜像，但入口命令不同
+# 2. Worker 不需要暴露端口（它不接收 HTTP 请求）
+# 3. 副本数通常设为 1-2 个（根据任务量调整）
+# 4. 需要访问 PostgreSQL 和 Redis
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+    name: worker
+    namespace: enterprise-todo
+    labels:
+        app: enterprise-todo
+        component: worker
+spec:
+    # Worker 副本数（后台任务通常不需要太多副本）
+    replicas: 1
+    selector:
+        matchLabels:
+            app: enterprise-todo
+            component: worker
+    template:
+        metadata:
+            labels:
+                app: enterprise-todo
+                component: worker
+        spec:
+            containers:
+                - name: worker
+                  image: ghcr.io/your-org/enterprise-todo-api:latest
+                  # 入口命令：启动 arq worker 而非 uvicorn
+                  command: ["arq", "app.workers.tasks.WorkerSettings"]
+                  # 环境变量从 ConfigMap 和 Secret 注入
+                  envFrom:
+                      - configMapRef:
+                            name: api-config
+                      - secretRef:
+                            name: api-secret
+                  # 资源限制
+                  resources:
+                      requests:
+                          cpu: 100m # Worker 通常 CPU 消耗较低
+                          memory: 128Mi
+                      limits:
+                          cpu: 500m
+                          memory: 256Mi
+                  # Worker 健康检查（检查进程是否存在）
+                  livenessProbe:
+                      exec:
+                          command:
+                              - sh
+                              - -c
+                              - "pgrep -f 'arq' > /dev/null"
+                      initialDelaySeconds: 10
+                      periodSeconds: 30

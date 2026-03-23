@@ -1,0 +1,91 @@
+# ============================
+# Web 前端 Deployment + Service
+# ============================
+# Next.js 前端也是无状态服务，使用 Deployment 部署
+#
+# 学习要点：
+# 1. 前端通常需要的副本数较少（2 个即可保证高可用）
+# 2. Next.js standalone 模式下，前端也是一个 Node.js 服务器
+# 3. 前端资源消耗远小于后端（主要是 SSR 渲染开销）
+#
+# 流量路径：
+#   Ingress (/*) ──→ web-svc (ClusterIP:3000) ──→ Web Pod (2 replicas)
+
+---
+# === Web Deployment ===
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+    name: web
+    namespace: enterprise-todo
+    labels:
+        app: web
+        project: enterprise-todo
+spec:
+    replicas: 2 # 前端 2 个副本即可
+    selector:
+        matchLabels:
+            app: web
+    strategy:
+        type: RollingUpdate
+        rollingUpdate:
+            maxSurge: 1
+            maxUnavailable: 0
+    template:
+        metadata:
+            labels:
+                app: web
+                project: enterprise-todo
+        spec:
+            containers:
+                - name: web
+                  image: ghcr.io/your-org/enterprise-todo-web:latest
+                  imagePullPolicy: Always
+                  ports:
+                      - containerPort: 3000
+                        name: http
+                  # Next.js 需要知道后端 API 地址
+                  env:
+                      - name: NEXT_PUBLIC_API_URL
+                        value: "http://api-svc:8000" # 集群内通过 Service 名称访问
+                  # 前端资源消耗较小
+                  resources:
+                      requests:
+                          cpu: 50m
+                          memory: 64Mi
+                      limits:
+                          cpu: 200m
+                          memory: 256Mi
+                  # 健康检查
+                  readinessProbe:
+                      httpGet:
+                          path: /
+                          port: 3000
+                      initialDelaySeconds: 10
+                      periodSeconds: 10
+                  livenessProbe:
+                      httpGet:
+                          path: /
+                          port: 3000
+                      initialDelaySeconds: 15
+                      periodSeconds: 20
+
+---
+# === Web Service ===
+apiVersion: v1
+kind: Service
+metadata:
+    name: web-svc
+    namespace: enterprise-todo
+    labels:
+        app: web
+        project: enterprise-todo
+spec:
+    type: ClusterIP
+    selector:
+        app: web
+    ports:
+        - port: 3000
+          targetPort: 3000
+          protocol: TCP
+          name: http

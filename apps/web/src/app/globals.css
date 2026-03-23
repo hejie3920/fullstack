@@ -1,0 +1,62 @@
+/* 全局样式 - 引入 Tailwind CSS v4 */
+@import "tailwindcss";
+
+/*
+ * 自定义全局样式
+ *
+ * 学习要点：
+ * 1. @layer base：在 Tailwind 的 base 层添加全局样式
+ * 2. @layer utilities：添加自定义工具类
+ * 3. 动画使用 @keyframes 定义，通过 animation 属性使用
+ */
+
+/* 自定义动画 */
+@keyframes fade-in {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
+@keyframes zoom-in-95 {
+    from {
+        opacity: 0;
+        transform: scale(0.95);
+    }
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+@keyframes slide-in-from-top {
+    from {
+        opacity: 0;
+        transform: translateY(-10px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* 工具类 */
+@utility animate-in {
+    animation-duration: 200ms;
+    animation-timing-function: ease-out;
+    animation-fill-mode: both;
+}
+
+@utility fade-in {
+    animation-name: fade-in;
+}
+
+@utility zoom-in-95 {
+    animation-name: zoom-in-95;
+}
+
+@utility slide-in-from-top {
+    animation-name: slide-in-from-top;
+}

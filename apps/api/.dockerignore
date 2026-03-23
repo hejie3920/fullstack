@@ -1,0 +1,36 @@
+# API .dockerignore - 排除不需要进入 Docker 镜像的文件
+# 减小构建上下文大小，加速构建过程
+
+# Python 缓存
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+
+# 虚拟环境（Docker 里会重新安装）
+.venv/
+
+# 测试文件（生产镜像不需要）
+tests/
+.pytest_cache/
+htmlcov/
+.coverage
+
+# IDE
+.vscode/
+.idea/
+
+# 环境变量（敏感信息不能打进镜像！）
+.env
+.env.*
+
+# Git
+.git/
+.gitignore
+
+# Docker
+Dockerfile
+.dockerignore
+
+# 文档
+*.md

@@ -1,0 +1,32 @@
+# ============================
+# Helm Chart 元数据
+# ============================
+# Chart.yaml 是 Helm Chart 的身份证，描述 Chart 的基本信息
+#
+# 学习要点：
+# 1. Helm 是 K8s 的包管理工具（类似 npm 之于 Node.js）
+# 2. Chart 是一组 K8s 资源模板的集合
+# 3. values.yaml 提供模板变量的默认值
+# 4. 可以通过 values-dev.yaml / values-prod.yaml 覆盖不同环境的配置
+#
+# 使用方式：
+#   helm install enterprise-todo ./infra/helm/enterprise-todo
+#   helm upgrade enterprise-todo ./infra/helm/enterprise-todo -f values-prod.yaml
+#   helm rollback enterprise-todo 1
+
+apiVersion: v2
+name: enterprise-todo
+description: 企业级 TodoList 全栈应用 Helm Chart
+type: application
+version: 0.1.0 # Chart 版本（Chart 自身的版本）
+appVersion: "0.1.0" # 应用版本（部署的应用的版本）
+
+keywords:
+    - todo
+    - fastapi
+    - nextjs
+    - fullstack
+
+maintainers:
+    - name: developer
+      email: dev@example.com

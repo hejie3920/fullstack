@@ -1,0 +1,12 @@
+# Web .dockerignore
+node_modules/
+.next/
+out/
+dist/
+.env
+.env.*
+.git/
+.gitignore
+Dockerfile
+.dockerignore
+*.md

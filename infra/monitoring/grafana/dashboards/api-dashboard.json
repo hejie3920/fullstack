@@ -1,0 +1,86 @@
+{
+    "annotations": { "list": [] },
+    "editable": true,
+    "fiscalYearStartMonth": 0,
+    "graphTooltip": 0,
+    "id": null,
+    "links": [],
+    "liveNow": false,
+    "panels": [
+        {
+            "title": "请求速率 (req/s)",
+            "type": "timeseries",
+            "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+            "targets": [
+                {
+                    "expr": "sum(rate(http_requests_total[5m]))",
+                    "legendFormat": "总请求速率"
+                }
+            ]
+        },
+        {
+            "title": "错误率 (%)",
+            "type": "timeseries",
+            "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+            "targets": [
+                {
+                    "expr": "sum(rate(http_requests_total{status=~\"5..\"}[5m])) / sum(rate(http_requests_total[5m])) * 100",
+                    "legendFormat": "5xx 错误率"
+                },
+                {
+                    "expr": "sum(rate(http_requests_total{status=~\"4..\"}[5m])) / sum(rate(http_requests_total[5m])) * 100",
+                    "legendFormat": "4xx 错误率"
+                }
+            ]
+        },
+        {
+            "title": "请求延迟 (ms)",
+            "type": "timeseries",
+            "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+            "targets": [
+                {
+                    "expr": "histogram_quantile(0.50, sum(rate(http_request_duration_seconds_bucket[5m])) by (le)) * 1000",
+                    "legendFormat": "p50"
+                },
+                {
+                    "expr": "histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[5m])) by (le)) * 1000",
+                    "legendFormat": "p95"
+                },
+                {
+                    "expr": "histogram_quantile(0.99, sum(rate(http_request_duration_seconds_bucket[5m])) by (le)) * 1000",
+                    "legendFormat": "p99"
+                }
+            ]
+        },
+        {
+            "title": "业务指标",
+            "type": "stat",
+            "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+            "targets": [
+                { "expr": "todos_created_total", "legendFormat": "Todo 总创建数" },
+                { "expr": "todos_completed_total", "legendFormat": "Todo 总完成数" },
+                { "expr": "users_registered_total", "legendFormat": "注册用户数" },
+                { "expr": "active_users_current", "legendFormat": "当前活跃用户" }
+            ]
+        },
+        {
+            "title": "按路径请求速率 Top 10",
+            "type": "timeseries",
+            "gridPos": { "h": 8, "w": 24, "x": 0, "y": 16 },
+            "targets": [
+                {
+                    "expr": "topk(10, sum(rate(http_requests_total[5m])) by (handler))",
+                    "legendFormat": "{{handler}}"
+                }
+            ]
+        }
+    ],
+    "refresh": "10s",
+    "schemaVersion": 39,
+    "style": "dark",
+    "tags": ["enterprise-todo", "fastapi"],
+    "templating": { "list": [] },
+    "time": { "from": "now-1h", "to": "now" },
+    "title": "Enterprise Todo - API Dashboard",
+    "uid": "enterprise-todo-api"
+}

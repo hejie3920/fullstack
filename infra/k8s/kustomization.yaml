@@ -1,0 +1,32 @@
+# ============================
+# Kustomize 配置
+# ============================
+# Kustomize 是 K8s 内置的配置管理工具
+# 可以通过一个命令部署所有资源：
+#   kubectl apply -k infra/k8s/
+#
+# 学习要点：
+# 1. Kustomize 会按依赖顺序自动排序资源
+# 2. 可以通过 overlays 实现 dev/staging/prod 的差异化配置
+# 3. kubectl 自带 kustomize 支持，无需额外安装
+
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: enterprise-todo
+
+# 按依赖顺序列出所有资源文件
+resources:
+    - namespace.yaml
+    - configmap.yaml
+    - secret.yaml
+    - postgres.yaml # 包含 StatefulSet + Service
+    - redis.yaml # 包含 Deployment + Service
+    - api.yaml # 包含 Deployment + Service
+    - web.yaml # 包含 Deployment + Service
+    - ingress.yaml
+    - hpa.yaml
+
+# 通用标签（会自动添加到所有资源）
+commonLabels:
+    project: enterprise-todo

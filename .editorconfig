@@ -1,0 +1,26 @@
+# EditorConfig 帮助不同 IDE 保持代码风格一致
+# 详见 https://editorconfig.org
+
+# 根配置文件标记
+root = true
+
+# 所有文件的通用配置
+[*]
+indent_style = space
+indent_size = 2
+end_of_line = lf
+charset = utf-8
+trim_trailing_whitespace = true
+insert_final_newline = true
+
+# Python 文件使用 4 空格缩进（PEP 8 规范）
+[*.py]
+indent_size = 4
+
+# Markdown 文件保留行尾空格（Markdown 语法需要）
+[*.md]
+trim_trailing_whitespace = false
+
+# Makefile 必须使用 tab 缩进
+[Makefile]
+indent_style = tab

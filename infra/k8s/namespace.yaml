@@ -1,0 +1,24 @@
+# ============================
+# Kubernetes 命名空间配置
+# ============================
+# 命名空间用于在集群中隔离不同项目的资源
+#
+# 学习要点：
+# 1. Namespace 是 K8s 的资源隔离单元（类似"文件夹"）
+# 2. 不同 Namespace 的 Pod 之间默认可以通信（除非配了 NetworkPolicy）
+# 3. 资源配额（ResourceQuota）可以按 Namespace 限制 CPU/内存使用
+# 4. 常见 Namespace 划分：dev, staging, production
+#
+# 应用方式：
+#   kubectl apply -f infra/k8s/namespace.yaml
+#   kubectl get ns enterprise-todo
+
+apiVersion: v1
+kind: Namespace
+metadata:
+    name: enterprise-todo
+    labels:
+        # 标签用于筛选和管理，可以通过 kubectl get ns -l project=enterprise-todo 查找
+        project: enterprise-todo
+        environment: development
+        managed-by: kubectl

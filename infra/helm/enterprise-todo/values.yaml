@@ -1,0 +1,148 @@
+# ============================
+# Helm values 默认值
+# ============================
+# 所有模板变量的默认配置，可通过 -f values-prod.yaml 覆盖
+#
+# 学习要点：
+# 1. 模板中通过 {{ .Values.xxx }} 引用这些值
+# 2. values.yaml 是默认值，values-dev.yaml / values-prod.yaml 是覆盖值
+# 3. 也可以通过 --set key=value 在命令行覆盖
+
+# --- 全局配置 ---
+global:
+    namespace: enterprise-todo
+    labels:
+        project: enterprise-todo
+
+# --- API 后端配置 ---
+api:
+    replicaCount: 3
+    image:
+        repository: ghcr.io/your-org/enterprise-todo-api
+        tag: latest
+        pullPolicy: Always
+    service:
+        type: ClusterIP
+        port: 8000
+    resources:
+        requests:
+            cpu: 100m
+            memory: 128Mi
+        limits:
+            cpu: 500m
+            memory: 512Mi
+    autoscaling:
+        enabled: true
+        minReplicas: 2
+        maxReplicas: 10
+        targetCPUUtilization: 70
+        targetMemoryUtilization: 80
+    env:
+        APP_NAME: "企业级 TodoList API"
+        APP_VERSION: "0.1.0"
+        DEBUG: "false"
+        API_PREFIX: "/api/v1"
+        LOG_LEVEL: "INFO"
+        RATE_LIMIT_PER_MINUTE: "100"
+
+# --- Worker 后台任务配置 ---
+worker:
+    enabled: true
+    replicaCount: 1
+    # 使用和 API 相同的镜像
+    image:
+        repository: ghcr.io/your-org/enterprise-todo-api
+        tag: latest
+        pullPolicy: Always
+    resources:
+        requests:
+            cpu: 100m
+            memory: 128Mi
+        limits:
+            cpu: 500m
+            memory: 256Mi
+
+# --- Web 前端配置 ---
+web:
+    replicaCount: 2
+    image:
+        repository: ghcr.io/your-org/enterprise-todo-web
+        tag: latest
+        pullPolicy: Always
+    service:
+        type: ClusterIP
+        port: 3000
+    resources:
+        requests:
+            cpu: 50m
+            memory: 64Mi
+        limits:
+            cpu: 200m
+            memory: 256Mi
+
+# --- PostgreSQL 配置 ---
+postgres:
+    enabled: true
+    image:
+        repository: postgres
+        tag: "16-alpine"
+    storage:
+        size: 1Gi
+        storageClass: "" # 留空使用默认 StorageClass
+    resources:
+        requests:
+            cpu: 100m
+            memory: 256Mi
+        limits:
+            cpu: 500m
+            memory: 512Mi
+    config:
+        database: enterprise_todo
+        user: postgres
+        password: postgres # ⚠️ 生产环境必须修改！
+
+# --- Redis 配置 ---
+redis:
+    enabled: true
+    image:
+        repository: redis
+        tag: "7-alpine"
+    maxMemory: "128mb"
+    resources:
+        requests:
+            cpu: 50m
+            memory: 64Mi
+        limits:
+            cpu: 200m
+            memory: 192Mi
+    config:
+        password: "" # 开发环境无密码，生产环境必须设置
+
+# --- Ingress 配置 ---
+ingress:
+    enabled: true
+    className: nginx
+    annotations:
+        nginx.ingress.kubernetes.io/proxy-body-size: "10m"
+    hosts:
+        - paths:
+              - path: /api
+                pathType: Prefix
+                service: api
+              - path: /
+                pathType: Prefix
+                service: web
+    tls: []
+    # - secretName: todo-tls
+    #   hosts:
+    #     - todo.example.com
+
+# --- 认证密钥 ---
+secrets:
+    jwtSecret: "your-super-secret-key-change-in-production"
+    databasePassword: "postgres"
+    redisPassword: ""
+
+# --- CORS ---
+cors:
+    origins: "http://localhost:3000"

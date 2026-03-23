@@ -1,0 +1,76 @@
+# ============================
+# Ingress - 入口流量路由
+# ============================
+# Ingress 是 K8s 集群的"大门"，将外部 HTTP(S) 流量路由到内部 Service
+#
+# 学习要点：
+# 1. Ingress 需要 Ingress Controller 才能工作（类似 Nginx 反向代理）
+#    常用控制器：Nginx Ingress Controller、Traefik、Kong
+#    安装方式：kubectl apply -f https://raw.githubusercontent.com/kubernetes/ingress-nginx/controller-v1.8.2/deploy/static/provider/cloud/deploy.yaml
+#
+# 2. 路径路由规则（本项目的路由策略）：
+#    /api/*    → api-svc:8000    后端 API 服务
+#    /*        → web-svc:3000    前端 Web 服务
+#    注意顺序：更具体的路径要放在前面（/api 在 / 前面）
+#
+# 3. pathType 说明：
+#    - Prefix: 前缀匹配（/api 匹配 /api/v1/todos、/api/health 等）
+#    - Exact: 精确匹配（只匹配完全相同的路径）
+#    - ImplementationSpecific: 由 Ingress Controller 决定匹配规则
+#
+# 4. 生产环境还需要配置：
+#    - TLS 证书（HTTPS）
+#    - 自定义域名
+#    - 更精细的路由规则
+#
+# 流量路径：
+#   用户浏览器 ──→ Ingress Controller (Nginx)
+#                    ├── /api/* ──→ api-svc:8000
+#                    └── /*     ──→ web-svc:3000
+
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+    name: app-ingress
+    namespace: enterprise-todo
+    labels:
+        project: enterprise-todo
+    annotations:
+        # 指定使用 Nginx Ingress Controller
+        kubernetes.io/ingress.class: nginx
+        # Nginx 特有的注解配置
+        nginx.ingress.kubernetes.io/proxy-body-size: "10m" # 请求体最大 10MB
+        nginx.ingress.kubernetes.io/proxy-connect-timeout: "10" # 连接超时 10 秒
+        nginx.ingress.kubernetes.io/proxy-read-timeout: "30" # 读取超时 30 秒
+        nginx.ingress.kubernetes.io/proxy-send-timeout: "30" # 发送超时 30 秒
+        # API 请求路径重写（去掉 /api 前缀不需要，因为后端自带 /api/v1）
+        # 如果需要 HTTPS，取消下面的注释并配置 cert-manager
+        # cert-manager.io/cluster-issuer: "letsencrypt-prod"
+spec:
+    # 如果配置了 TLS 证书，取消注释
+    # tls:
+    #   - hosts:
+    #       - todo.example.com
+    #     secretName: todo-tls-secret
+    rules:
+        # 可以绑定自定义域名（开发阶段不绑定，使用集群 IP 访问）
+        # - host: todo.example.com
+        - http:
+              paths:
+                  # 规则1：/api/* 路由到后端 API 服务
+                  # 注意：更具体的路径要放在前面
+                  - path: /api
+                    pathType: Prefix
+                    backend:
+                        service:
+                            name: api-svc
+                            port:
+                                number: 8000
+                  # 规则2：所有其他路径路由到前端 Web 服务
+                  - path: /
+                    pathType: Prefix
+                    backend:
+                        service:
+                            name: web-svc
+                            port:
+                                number: 3000

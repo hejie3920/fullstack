@@ -1,0 +1,55 @@
+{{/*
+  arq Worker 部署模板
+
+  学习要点：
+  1. 使用 if 条件判断是否启用 worker
+  2. Worker 复用 API 镜像，仅修改启动命令
+  3. 环境变量从 ConfigMap 和 Secret 注入
+*/}}
+{{- if .Values.worker.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "enterprise-todo.fullname" . }}-worker
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    {{- include "enterprise-todo.labels" . | nindent 4 }}
+    component: worker
+spec:
+  replicas: {{ .Values.worker.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "enterprise-todo.selectorLabels" . | nindent 6 }}
+      component: worker
+  template:
+    metadata:
+      labels:
+        {{- include "enterprise-todo.selectorLabels" . | nindent 8 }}
+        component: worker
+    spec:
+      containers:
+        - name: worker
+          image: "{{ .Values.worker.image.repository }}:{{ .Values.worker.image.tag }}"
+          imagePullPolicy: {{ .Values.worker.image.pullPolicy }}
+          # arq worker 启动命令
+          command: ["arq", "app.workers.tasks.WorkerSettings"]
+          # 注入配置和密钥
+          envFrom:
+            - configMapRef:
+                name: {{ include "enterprise-todo.fullname" . }}-config
+            - secretRef:
+                name: {{ include "enterprise-todo.fullname" . }}-secret
+          resources:
+            {{- toYaml .Values.worker.resources | nindent 12 }}
+          # 存活探针：检查 arq 进程
+          livenessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - "pgrep -f 'arq' > /dev/null"
+            initialDelaySeconds: 10
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
+{{- end }}

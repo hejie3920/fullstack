@@ -1,0 +1,6 @@
+# Helm 模板化 - Namespace
+apiVersion: v1
+kind: Namespace
+metadata:
+    name: { { .Values.global.namespace } }
+    labels: { { - include "enterprise-todo.labels" . | nindent 4 } }

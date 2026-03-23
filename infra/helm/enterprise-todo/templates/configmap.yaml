@@ -1,0 +1,22 @@
+# Helm 模板化 - ConfigMap
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    {{- include "enterprise-todo.labels" . | nindent 4 }}
+data:
+  {{- range $key, $val := .Values.api.env }}
+  {{ $key }}: {{ $val | quote }}
+  {{- end }}
+  DATABASE_HOST: "postgres-svc"
+  DATABASE_PORT: "5432"
+  DATABASE_NAME: {{ .Values.postgres.config.database | quote }}
+  DATABASE_POOL_SIZE: "20"
+  DATABASE_MAX_OVERFLOW: "10"
+  REDIS_HOST: "redis-svc"
+  REDIS_PORT: "6379"
+  REDIS_DB: "0"
+  CORS_ORIGINS: {{ .Values.cors.origins | quote }}
+  POSTGRES_DB: {{ .Values.postgres.config.database | quote }}

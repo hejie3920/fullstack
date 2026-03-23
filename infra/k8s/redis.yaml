@@ -1,0 +1,105 @@
+# ============================
+# Redis Deployment + Service
+# ============================
+# Redis 作为缓存和消息队列，数据丢失可以接受（重启后缓存重建即可）
+# 因此使用 Deployment 而非 StatefulSet
+#
+# 学习要点：
+# 1. Redis 是内存数据库，重启后数据会丢失（除非配置持久化）
+# 2. 对于缓存场景，数据丢失是可以接受的（Cache Miss 后重新查库即可）
+# 3. 如果需要 Redis 持久化（如消息队列），应改用 StatefulSet + PVC
+# 4. 生产环境建议使用云厂商的托管 Redis（如 ElastiCache、Memorystore）
+#
+# 架构：
+#   API Pod ──→ redis-svc (ClusterIP:6379) ──→ Redis Deployment Pod
+
+---
+# === Redis Deployment ===
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+    name: redis
+    namespace: enterprise-todo
+    labels:
+        app: redis
+        project: enterprise-todo
+spec:
+    replicas: 1
+    selector:
+        matchLabels:
+            app: redis
+    template:
+        metadata:
+            labels:
+                app: redis
+                project: enterprise-todo
+        spec:
+            containers:
+                - name: redis
+                  image: redis:7-alpine
+                  ports:
+                      - containerPort: 6379
+                        name: redis
+                  # Redis 启动命令：启用密码认证 + 设置最大内存
+                  command:
+                      - redis-server
+                      - "--requirepass"
+                      - "$(REDIS_PASSWORD)"
+                      - "--maxmemory"
+                      - "128mb"
+                      - "--maxmemory-policy"
+                      - "allkeys-lru" # 内存满时淘汰最近最少使用的键（LRU 策略）
+                  # 从 Secret 中获取 Redis 密码
+                  env:
+                      - name: REDIS_PASSWORD
+                        valueFrom:
+                            secretKeyRef:
+                                name: app-secrets
+                                key: REDIS_PASSWORD
+                  # 资源限制
+                  resources:
+                      requests:
+                          cpu: 50m
+                          memory: 64Mi
+                      limits:
+                          cpu: 200m
+                          memory: 192Mi # 略大于 maxmemory，预留系统开销
+                  # 健康检查：使用 redis-cli ping 检查
+                  readinessProbe:
+                      exec:
+                          command:
+                              - redis-cli
+                              - -a
+                              - "$(REDIS_PASSWORD)"
+                              - ping
+                      initialDelaySeconds: 5
+                      periodSeconds: 10
+                  livenessProbe:
+                      exec:
+                          command:
+                              - redis-cli
+                              - -a
+                              - "$(REDIS_PASSWORD)"
+                              - ping
+                      initialDelaySeconds: 10
+                      periodSeconds: 20
+
+---
+# === Redis Service ===
+apiVersion: v1
+kind: Service
+metadata:
+    name: redis-svc
+    namespace: enterprise-todo
+    labels:
+        app: redis
+        project: enterprise-todo
+spec:
+    type: ClusterIP
+    selector:
+        app: redis
+    ports:
+        - port: 6379
+          targetPort: 6379
+          protocol: TCP
+          name: redis

@@ -1,0 +1,104 @@
+[project]
+name = "enterprise-todo-api"
+version = "0.1.0"
+description = "企业级 TodoList 后端 API - FastAPI + SQLAlchemy + Redis"
+readme = "README.md"
+requires-python = ">=3.12"
+
+# ============================
+# 生产环境依赖
+# ============================
+dependencies = [
+    # --- Web 框架 ---
+    "fastapi>=0.115.0",              # 异步 Web 框架，自带 OpenAPI 文档
+    "uvicorn[standard]>=0.32.0",     # ASGI 服务器，用于运行 FastAPI
+    # --- 数据库 ORM ---
+    "sqlalchemy[asyncio]>=2.0.36",   # Python 最强 ORM，2.0 版本支持 async
+    "asyncpg>=0.30.0",               # PostgreSQL 异步驱动
+    "alembic>=1.14.0",               # 数据库迁移工具（类似前端的 prisma migrate）
+    "greenlet>=3.1.0",               # SQLAlchemy async 需要的协程桥接库
+    # --- 数据验证 ---
+    "pydantic>=2.10.0",              # 数据验证和序列化（FastAPI 的核心搭档）
+    "pydantic-settings>=2.7.0",      # 从环境变量读取配置
+    # --- 认证 ---
+    "python-jose[cryptography]>=3.3.0",  # JWT token 生成和验证
+    "passlib[bcrypt]>=1.7.4",            # 密码哈希（bcrypt 算法）
+    "bcrypt>=4.2.0",                     # bcrypt 哈希实现
+    # --- Redis ---
+    "redis>=5.2.0",                  # Redis 异步客户端（含 redis.asyncio）
+    # --- 日志 ---
+    "structlog>=24.4.0",             # 结构化日志，输出 JSON 格式
+    # --- 监控 ---
+    "prometheus-fastapi-instrumentator>=7.0.0",  # Prometheus 指标自动采集
+    # --- 后台任务 ---
+    "arq>=0.26.1",                   # 基于 Redis 的异步任务队列
+    # --- 工具 ---
+    "python-multipart>=0.0.18",      # 处理表单上传（FastAPI 需要）
+    "httpx>=0.28.0",                 # 异步 HTTP 客户端（用于测试和外部调用）
+    "email-validator>=2.3.0",
+    "psycopg2-binary>=2.9.11",
+]
+
+# ============================
+# 开发环境依赖
+# ============================
+[dependency-groups]
+dev = [
+    "pytest>=8.3.0",                 # Python 测试框架
+    "pytest-asyncio>=0.24.0",        # pytest 的 async 支持
+    "pytest-cov>=6.0.0",             # 测试覆盖率报告
+    "ruff>=0.8.0",                   # 超快的 Python linter + formatter（Rust 编写）
+    "mypy>=1.13.0",                  # Python 静态类型检查
+    "testcontainers>=4.9.0",         # 测试用 Docker 容器（PG、Redis）
+]
+
+# ============================
+# 构建系统配置
+# ============================
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+# 告诉 hatchling 构建工具，我们的源码在 app/ 目录
+[tool.hatch.build.targets.wheel]
+packages = ["app"]
+
+# ============================
+# Ruff 配置（代替 flake8 + black + isort）
+# ============================
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+# 启用的规则集
+select = [
+    "E",    # pycodestyle 错误
+    "W",    # pycodestyle 警告
+    "F",    # pyflakes
+    "I",    # isort（import 排序）
+    "N",    # pep8-naming（命名规范）
+    "UP",   # pyupgrade（自动升级旧语法）
+    "B",    # flake8-bugbear（常见 bug 检测）
+    "SIM",  # flake8-simplify（简化代码建议）
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app"]
+
+# ============================
+# Pytest 配置
+# ============================
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"              # 自动识别 async 测试函数
+python_files = ["test_*.py"]
+python_functions = ["test_*"]
+
+# ============================
+# MyPy 静态类型检查配置
+# ============================
+[tool.mypy]
+python_version = "3.12"
+strict = true                      # 开启严格模式，最大化类型安全
+plugins = ["pydantic.mypy"]        # Pydantic 类型支持插件

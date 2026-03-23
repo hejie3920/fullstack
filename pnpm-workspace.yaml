@@ -1,0 +1,6 @@
+# pnpm 工作空间配置
+# 声明 monorepo 中由 pnpm 管理的包（前端 + 共享包）
+# 注意：Python 后端 (apps/api) 由 uv 独立管理，不在此声明
+packages:
+    - "apps/web" # Next.js 前端应用
+    - "packages/shared" # 前后端共享的 TypeScript 类型和验证

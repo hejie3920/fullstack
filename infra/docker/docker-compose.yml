@@ -1,0 +1,216 @@
+# ============================================
+# 企业级 TodoList - Docker Compose 开发环境
+# ============================================
+#
+# 一键启动整套开发环境：
+#   docker-compose up
+#
+# 后台运行：
+#   docker-compose up -d
+#
+# 查看日志：
+#   docker-compose logs -f api
+#
+# 停止并清理：
+#   docker-compose down
+#
+# 停止并删除数据（谨慎！）：
+#   docker-compose down -v
+#
+# 服务访问地址：
+#   前端:      http://localhost:3000
+#   后端 API:  http://localhost:8000
+#   API 文档:  http://localhost:8000/docs
+#   PostgreSQL: localhost:5432
+#   Redis:      localhost:6379
+
+services:
+    # ============================
+    # PostgreSQL 数据库
+    # ============================
+    postgres:
+        image: postgres:16-alpine
+        container_name: todo-postgres
+        restart: unless-stopped
+        environment:
+            POSTGRES_DB: enterprise_todo # 数据库名
+            POSTGRES_USER: postgres # 用户名
+            POSTGRES_PASSWORD: postgres # 密码（开发环境用简单密码）
+        ports:
+            - "5432:5432" # 映射到宿主机，方便用 pgAdmin 等工具连接
+        volumes:
+            - postgres_data:/var/lib/postgresql/data # 数据持久化到 Docker 卷
+        # 健康检查：pg_isready 命令检测 PostgreSQL 是否准备好接受连接
+        healthcheck:
+            test: ["CMD-SHELL", "pg_isready -U postgres"]
+            interval: 10s
+            timeout: 5s
+            retries: 5
+
+    # ============================
+    # Redis 缓存
+    # ============================
+    redis:
+        image: redis:7-alpine
+        container_name: todo-redis
+        restart: unless-stopped
+        ports:
+            - "6379:6379"
+        # 限制内存使用，超过时使用 LRU 策略淘汰旧数据
+        command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru
+        # 健康检查：redis-cli ping 命令检测 Redis 是否存活
+        healthcheck:
+            test: ["CMD", "redis-cli", "ping"]
+            interval: 10s
+            timeout: 5s
+            retries: 5
+
+    # ============================
+    # FastAPI 后端
+    # ============================
+    api:
+        build:
+            context: ../../apps/api # 构建上下文指向 api 目录
+            dockerfile: Dockerfile
+        container_name: todo-api
+        restart: unless-stopped
+        ports:
+            - "8000:8000"
+        environment:
+            # 覆盖默认配置，指向 Docker 网络中的服务名
+            DATABASE_HOST: postgres # Docker 网络中用服务名代替 localhost
+            DATABASE_PORT: 5432
+            DATABASE_USER: postgres
+            DATABASE_PASSWORD: postgres
+            DATABASE_NAME: enterprise_todo
+            REDIS_HOST: redis # Docker 网络中用服务名代替 localhost
+            REDIS_PORT: 6379
+            JWT_SECRET: docker-dev-secret-key
+            CORS_ORIGINS: http://localhost:3000
+            DEBUG: "true"
+        # 开发模式：挂载源码目录，实现热重载
+        volumes:
+            - ../../apps/api/app:/app/app # 源码热重载
+        # 开发模式使用 --reload 替代 --workers
+        command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+        # 依赖关系：等 PostgreSQL 和 Redis 健康后再启动 API
+        depends_on:
+            postgres:
+                condition: service_healthy
+            redis:
+                condition: service_healthy
+        # 健康检查
+        healthcheck:
+            test:
+                [
+                    "CMD",
+                    "python",
+                    "-c",
+                    "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health/live')",
+                ]
+            interval: 30s
+            timeout: 5s
+            start_period: 15s
+            retries: 3
+
+    # ============================
+    # Next.js 前端
+    # ============================
+    web:
+        build:
+            context: ../../apps/web
+            dockerfile: Dockerfile
+        container_name: todo-web
+        restart: unless-stopped
+        ports:
+            - "3000:3000"
+        environment:
+            # Next.js 的 API 代理目标地址
+            # 在 Docker 网络中，前端通过 'api' 服务名访问后端
+            NEXT_PUBLIC_API_URL: http://localhost:8000
+        depends_on:
+            api:
+                condition: service_healthy
+
+    # ============================
+    # arq Worker（后台任务处理器）
+    # ============================
+    worker:
+        build:
+            context: ../../apps/api
+            dockerfile: Dockerfile
+        container_name: todo-worker
+        restart: unless-stopped
+        environment:
+            DATABASE_HOST: postgres
+            DATABASE_PORT: 5432
+            DATABASE_USER: postgres
+            DATABASE_PASSWORD: postgres
+            DATABASE_NAME: enterprise_todo
+            REDIS_HOST: redis
+            REDIS_PORT: 6379
+            JWT_SECRET: docker-dev-secret-key
+        # 启动 arq worker 而非 uvicorn
+        command: arq app.workers.tasks.WorkerSettings
+        depends_on:
+            postgres:
+                condition: service_healthy
+            redis:
+                condition: service_healthy
+
+    # ============================
+    # Prometheus 指标采集
+    # ============================
+    prometheus:
+        image: prom/prometheus:v2.50.1
+        container_name: todo-prometheus
+        restart: unless-stopped
+        ports:
+            - "9090:9090" # Prometheus Web UI
+        volumes:
+            - ../monitoring/prometheus:/etc/prometheus # 配置文件挂载
+            - prometheus_data:/prometheus # 指标数据持久化
+        command:
+            - "--config.file=/etc/prometheus/prometheus.yml"
+            - "--storage.tsdb.retention.time=7d" # 保留 7 天数据
+            - "--web.enable-lifecycle" # 支持热重载配置
+        depends_on:
+            api:
+                condition: service_healthy
+        healthcheck:
+            test: ["CMD", "wget", "--spider", "-q", "http://localhost:9090/-/healthy"]
+            interval: 30s
+            timeout: 5s
+            retries: 3
+
+    # ============================
+    # Grafana 可视化面板
+    # ============================
+    grafana:
+        image: grafana/grafana:10.3.3
+        container_name: todo-grafana
+        restart: unless-stopped
+        ports:
+            - "3001:3000" # 映射到 3001 避免与前端冲突
+        environment:
+            GF_SECURITY_ADMIN_USER: admin
+            GF_SECURITY_ADMIN_PASSWORD: admin # 开发环境默认密码
+            GF_USERS_ALLOW_SIGN_UP: "false"
+        volumes:
+            - grafana_data:/var/lib/grafana # 数据持久化
+            - ../monitoring/grafana/dashboards:/etc/grafana/provisioning/dashboards
+        depends_on:
+            - prometheus
+
+# ============================
+# Docker 命名卷
+# ============================
+# 命名卷的数据独立于容器生命周期，容器删除后数据仍保留
+# 只有 docker-compose down -v 才会删除卷中的数据
+volumes:
+    postgres_data:
+        name: todo-postgres-data # 卷名，方便辨识
+    prometheus_data:
+        name: todo-prometheus-data
+    grafana_data:
+        name: todo-grafana-data
